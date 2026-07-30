@@ -258,11 +258,28 @@ if menu_choice == "➕ 新增 / 編輯節點":
 
   st.divider()
 
-  # 儲存邏輯
-  if st.button("💾 儲存節點至劇本庫", type="primary"):
-    if not node_id:
-      st.error("請輸入【節點唯一識別碼 (Node ID)】！")
-    else:
-      node_payload = {
-          "dialogues": [
-              d for d in dialogues_list if d["speaker"] or d["text"]
+ if st.button("💾 儲存節點至劇本庫", type="primary"):
+        if not node_id:
+            st.error("請輸入【節點唯一識別碼 (Node ID)】！")
+        else:
+            # 清理並組合對話資料
+            clean_dialogues = [d for d in dialogues_list if d.get("speaker") or d.get("text")]
+            
+            node_payload = {
+                "dialogues": clean_dialogues,
+                "choices": choices_list
+            }
+
+            e_obj = {}
+            if t_seq > 0:
+                e_obj["target_seq"] = int(t_seq)
+            if p_val != "不限":
+                e_obj["period"] = int(p_val.split(":")[0])
+            if t_day > 0:
+                e_obj["day"] = int(t_day)
+            if e_obj:
+                node_payload["entry_conditions"] = e_obj
+
+            st.session_state.story_data[node_id] = node_payload
+            save_story(st.session_state.story_data)
+            st.success(f"🎉 節點 `{node_id}` 儲存成功！")
