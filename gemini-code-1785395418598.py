@@ -64,197 +64,300 @@ if menu_choice == "➕ 新增 / 編輯節點":
     node_id = st.text_input(
         "1. 節點唯一識別碼 (Node ID)：",
         value=init_node_id,
-        placeholder="例如: day1_idle 或 search_bed",
-        key=f"nid_{selected_node}",  # 加入動態 key
+        placeholder="例如: start, day1_idle 或 search_bed",
     )
 
-    # 進入條件
+    # 進入條件 (Node Level)
     with st.expander("🎯 設定自動跳轉進入條件 (entry_conditions)"):
         e_cond = curr.get("entry_conditions", {})
         c1, c2, c3 = st.columns(3)
-
-        p_idx = e_cond.get("period", -1) + 1
-        if not (0 <= p_idx <= 4):
-            p_idx = 0
-
         with c1:
             t_seq = st.number_input(
-                "限定順序 (target_seq)",
-                value=e_cond.get("target_seq", 0),
-                key=f"t_seq_{selected_node}",
+                "限定順序 (target_seq)", value=e_cond.get("target_seq", 0)
             )
         with c2:
             p_val = st.selectbox(
                 "限定時段",
                 ["不限", "0:早晨", "1:下午", "2:傍晚", "3:深夜"],
-                index=p_idx,
-                key=f"p_val_{selected_node}",
+                index=(e_cond.get("period", -1) + 1),
             )
         with c3:
-            t_day = st.number_input(
-                "限定天數 (day)",
-                value=e_cond.get("day", 0),
-                key=f"t_day_{selected_node}",
-            )
+            t_day = st.number_input("限定天數 (day)", value=e_cond.get("day", 0))
 
+    # ------------------------------------------
     # 對話清單
-    st.subheader("💬 對話列表 (多組將隨機抽取一組顯示)")
+    # ------------------------------------------
+    st.subheader("💬 對話列表")
     init_dialogs = curr.get("dialogues", [{"speaker": "", "text": ""}])
-    num_d = st.number_input(
-        "對話組數",
-        min_value=1,
-        value=len(init_dialogs),
-        key=f"num_d_{selected_node}",
-    )
+    num_d = st.number_input("對話組數", min_value=1, value=len(init_dialogs))
     dialogues_list = []
+
     for i in range(int(num_d)):
         d_curr = (
             init_dialogs[i]
             if i < len(init_dialogs)
             else {"speaker": "", "text": ""}
         )
-        col1, col2 = st.columns([1, 3])
-        with col1:
-            spk = st.text_input(
-                f"發言者 #{i+1}",
-                value=d_curr.get("speaker", ""),
-                key=f"spk_{selected_node}_{i}",
-            )
-        with col2:
-            txt = st.text_input(
-                f"內容 #{i+1}",
-                value=d_curr.get("text", ""),
-                key=f"txt_{selected_node}_{i}",
-            )
-        dialogues_list.append({"speaker": spk, "text": txt})
+        with st.expander(f"💬 對話組 #{i+1}", expanded=True):
+            col1, col2 = st.columns([1, 3])
+            with col1:
+                spk = st.text_input(
+                    f"發言者 #{i+1}", value=d_curr.get("speaker", ""), key=f"spk_{i}"
+                )
+            with col2:
+                txt = st.text_input(
+                    f"內容 #{i+1}", value=d_curr.get("text", ""), key=f"txt_{i}"
+                )
 
+            st.write("🔒 **對話觸發條件 (需滿足才顯示)**")
+            d_cond = d_curr.get("conditions", {})
+            
+            dc1, dc2 = st.columns(2)
+            with dc1:
+                d_day = st.number_input("限定天數 (0不限)", value=d_cond.get("day", 0), key=f"d_day_{i}")
+            with dc2:
+                d_period_opt = st.selectbox("限定時段", ["不限", "0:早晨", "1:下午", "2:傍晚", "3:深夜"], index=(d_cond.get("period", -1) + 1), key=f"d_p_{i}")
+
+            st.caption("▼ 最低屬性需求 (Min Stats)")
+            dm1, dm2, dm3 = st.columns(3)
+            with dm1:
+                d_min_love = st.number_input("最低愛意", value=d_cond.get("min_stats", {}).get("love", 0), key=f"d_mlove_{i}")
+            with dm2:
+                d_min_sanity = st.number_input("最低理智", value=d_cond.get("min_stats", {}).get("sanity", 0), key=f"d_msan_{i}")
+            with dm3:
+                d_min_madness = st.number_input("最低瘋狂", value=d_cond.get("min_stats", {}).get("madness", 0), key=f"d_mmad_{i}")
+
+            st.caption("▼ 最高屬性上限 (Max Stats, 0代表不限制)")
+            dx1, dx2, dx3 = st.columns(3)
+            with dx1:
+                d_max_love = st.number_input("最高愛意上限", value=d_cond.get("max_stats", {}).get("love", 0), key=f"d_xlove_{i}")
+            with dx2:
+                d_max_sanity = st.number_input("最高理智上限", value=d_cond.get("max_stats", {}).get("sanity", 0), key=f"d_xsan_{i}")
+            with dx3:
+                d_max_madness = st.number_input("最高瘋狂上限", value=d_cond.get("max_stats", {}).get("madness", 0), key=f"d_xmad_{i}")
+
+            d_obj = {"speaker": spk, "text": txt}
+            cond_obj = {}
+            if d_day > 0: cond_obj["day"] = int(d_day)
+            if d_period_opt != "不限": cond_obj["period"] = int(d_period_opt.split(":")[0])
+            
+            d_min_obj = {}
+            if d_min_love > 0: d_min_obj["love"] = int(d_min_love)
+            if d_min_sanity > 0: d_min_obj["sanity"] = int(d_min_sanity)
+            if d_min_madness > 0: d_min_obj["madness"] = int(d_min_madness)
+            if d_min_obj: cond_obj["min_stats"] = d_min_obj
+
+            d_max_obj = {}
+            if d_max_love > 0: d_max_obj["love"] = int(d_max_love)
+            if d_max_sanity > 0: d_max_obj["sanity"] = int(d_max_sanity)
+            if d_max_madness > 0: d_max_obj["madness"] = int(d_max_madness)
+            if d_max_obj: cond_obj["max_stats"] = d_max_obj
+
+            if cond_obj: d_obj["conditions"] = cond_obj
+            dialogues_list.append(d_obj)
+
+    # ------------------------------------------
     # 選項設定
+    # ------------------------------------------
     st.subheader("🔘 選項按鈕設定")
     init_choices = curr.get("choices", [])
     num_c = st.number_input(
-        "選項數量",
-        min_value=0,
-        max_value=5,
-        value=len(init_choices),
-        key=f"num_c_{selected_node}",
+        "選項數量", min_value=0, max_value=5, value=len(init_choices)
     )
     choices_list = []
 
     for idx in range(int(num_c)):
         with st.expander(f"👉 選項 #{idx+1} 設定", expanded=True):
             c_curr = init_choices[idx] if idx < len(init_choices) else {}
-            c_txt = st.text_input(
-                f"按鈕文字 #{idx+1}",
-                value=c_curr.get("text", ""),
-                key=f"ct_{selected_node}_{idx}",
-            )
-            c_nxt = st.text_input(
-                f"跳轉 ID (填 AUTO 自動計算) #{idx+1}",
-                value=c_curr.get("next_node", "AUTO"),
-                key=f"cn_{selected_node}_{idx}",
-            )
+            
+            bc1, bc2 = st.columns([2, 2])
+            with bc1:
+                c_txt = st.text_input(f"按鈕文字 #{idx+1}", value=c_curr.get("text", ""), key=f"ct_{idx}")
+            with bc2:
+                c_nxt = st.text_input(f"跳轉 ID (填 AUTO 自動計算) #{idx+1}", value=c_curr.get("next_node", "AUTO"), key=f"cn_{idx}")
+
+            st.markdown("---")
+            st.write("🏆 **結局設定**")
+            ec1, ec2 = st.columns([1, 3])
+            with ec1:
+                is_end = st.checkbox("通往結局", value=c_curr.get("is_ending", False), key=f"isend_{idx}")
+            with ec2:
+                ending_id = st.text_input("結局代碼 (Ending ID)", value=c_curr.get("ending_id", ""), key=f"endid_{idx}", placeholder="例如: BAD_END_01 或 TRUE_END")
+
+            st.markdown("---")
+            st.write("🔒 **選項顯示條件 (Conditions)**")
+            cond_data = c_curr.get("conditions", {})
+            cc1, cc2 = st.columns(2)
+            with cc1:
+                c_day = st.number_input("限定天數 (0不限)", value=cond_data.get("day", 0), key=f"c_day_{idx}")
+            with cc2:
+                c_period_opt = st.selectbox("限定時段", ["不限", "0:早晨", "1:下午", "2:傍晚", "3:深夜"], index=(cond_data.get("period", -1) + 1), key=f"c_p_{idx}")
+
+            st.caption("▼ 最低屬性需求 (Min Stats)")
+            cm1, cm2, cm3 = st.columns(3)
+            with cm1:
+                c_min_love = st.number_input("最低愛意需求", value=cond_data.get("min_stats", {}).get("love", 0), key=f"c_mlove_{idx}")
+            with cm2:
+                c_min_sanity = st.number_input("最低理智需求", value=cond_data.get("min_stats", {}).get("sanity", 0), key=f"c_msan_{idx}")
+            with cm3:
+                c_min_madness = st.number_input("最低瘋狂需求", value=cond_data.get("min_stats", {}).get("madness", 0), key=f"c_mmad_{idx}")
+
+            st.caption("▼ 最高屬性上限 (Max Stats, 0代表不限制)")
+            cx1, cx2, cx3 = st.columns(3)
+            with cx1:
+                c_max_love = st.number_input("最高愛意上限", value=cond_data.get("max_stats", {}).get("love", 0), key=f"c_xlove_{idx}")
+            with cx2:
+                c_max_sanity = st.number_input("最高理智上限", value=cond_data.get("max_stats", {}).get("sanity", 0), key=f"c_xsan_{idx}")
+            with cx3:
+                c_max_madness = st.number_input("最高瘋狂上限", value=cond_data.get("max_stats", {}).get("madness", 0), key=f"c_xmad_{idx}")
+
+            st.caption("▼ 需求標籤 (Flags)")
+            cf1, cf2, cf3 = st.columns(3)
+            f_cond = cond_data.get("flags", {})
+            with cf1:
+                req_knife = st.checkbox("需擁有【刀】", value=f_cond.get("knife", False), key=f"req_k_{idx}")
+                req_pill = st.checkbox("需擁有【安眠藥】", value=f_cond.get("sleeping_pill", False), key=f"req_sp_{idx}")
+            with cf2:
+                req_kill = st.checkbox("需觸發【殺害】", value=f_cond.get("kill", False), key=f"req_kl_{idx}")
+                req_gate = st.checkbox("需發現【大門】", value=f_cond.get("gate", False), key=f"req_gt_{idx}")
+            with cf3:
+                req_police = st.checkbox("需觸發【報警】", value=f_cond.get("police", False), key=f"req_po_{idx}")
+                req_diary = st.checkbox("需寫過【日記】", value=f_cond.get("diary", False), key=f"req_di_{idx}")
 
             eff = c_curr.get("effects", {})
             st.markdown("---")
-
-            # 1. 時間與進度調整
             st.write("▼ **時間與推進設定**")
             tc1, tc2, tc3, tc4 = st.columns(4)
             with tc1:
-                chg_time = st.number_input(
-                    "消耗時段數",
-                    min_value=0,
-                    value=eff.get("advance_time", 0),
-                    key=f"ctime_{selected_node}_{idx}",
-                )
+                chg_time = st.number_input("消耗時段數", min_value=0, value=eff.get("advance_time", 0), key=f"ctime_{idx}")
             with tc2:
-                chg_seq = st.number_input(
-                    "Seq 推進增加",
-                    value=eff.get("seq_add", 0),
-                    key=f"cseq_{selected_node}_{idx}",
-                )
+                chg_seq = st.number_input("Seq 推進增加", value=eff.get("seq_add", 0), key=f"cseq_{idx}")
             with tc3:
-                set_day = st.number_input(
-                    "直接指定到第 # 天 (0代表不變)",
-                    min_value=0,
-                    value=eff.get("set_day", 0),
-                    key=f"sday_{selected_node}_{idx}",
-                )
+                set_day = st.number_input("直接指定到第 # 天", min_value=0, value=eff.get("set_day", 0), key=f"sday_{idx}")
             with tc4:
-                sp_idx = (
-                    eff.get("set_period", -1) + 1
-                    if "set_period" in eff
-                    else 0
-                )
-                if not (0 <= sp_idx <= 4):
-                    sp_idx = 0
-                set_period_opt = st.selectbox(
-                    "直接指定到特定時段",
-                    ["不變更", "0: 早晨", "1: 下午", "2: 傍晚", "3: 深夜"],
-                    index=sp_idx,
-                    key=f"speriod_{selected_node}_{idx}",
-                )
+                set_period_opt = st.selectbox("直接指定特定時段", ["不變更", "0: 早晨", "1: 下午", "2: 傍晚", "3: 深夜"], index=(eff.get("set_period", -1) + 1 if "set_period" in eff else 0), key=f"speriod_{idx}")
 
-            # 2. 屬性變動
-            st.write("▼ **屬性變動**")
+            st.write("▼ **屬性變動 (愛意 / 理智 / 瘋狂)**")
             sc1, sc2, sc3 = st.columns(3)
-            with sc1:
-                chg_love = st.number_input(
-                    "愛意變動",
-                    value=eff.get("stats", {}).get("love", 0),
-                    key=f"clove_{selected_node}_{idx}",
-                )
-            with sc2:
-                chg_sanity = st.number_input(
-                    "理智變動",
-                    value=eff.get("stats", {}).get("sanity", 0),
-                    key=f"csanity_{selected_node}_{idx}",
-                )
-            with sc3:
-                chg_madness = st.number_input(
-                    "瘋狂變動",
-                    value=eff.get("stats", {}).get("madness", 0),
-                    key=f"cmadness_{selected_node}_{idx}",
-                )
+            with sc1: chg_love = st.number_input("愛意變動", value=eff.get("stats", {}).get("love", 0), key=f"clove_{idx}")
+            with sc2: chg_sanity = st.number_input("理智變動", value=eff.get("stats", {}).get("sanity", 0), key=f"csanity_{idx}")
+            with sc3: chg_madness = st.number_input("瘋狂變動", value=eff.get("stats", {}).get("madness", 0), key=f"cmadness_{idx}")
 
-            # 3. 標籤觸發
-            st.write("▼ **觸發/獲得標籤 (Flags)**")
-            f1, f2, f3 = st.columns(3)
+            st.write("▼ **獲得/觸發標籤 (Flags)**")
+            f1, f2, f3, f4 = st.columns(4)
             curr_f = eff.get("flags", {})
             with f1:
-                fp = st.checkbox(
-                    "獲得【石榴】",
-                    value=curr_f.get("pomegranate", False),
-                    key=f"fp_{selected_node}_{idx}",
-                )
-                fs = st.checkbox(
-                    "獲得【安眠藥】",
-                    value=curr_f.get("sleeping_pill", False),
-                    key=f"fs_{selected_node}_{idx}",
-                )
+                fp = st.checkbox("獲得【石榴】", value=curr_f.get("pomegranate", False), key=f"fp_{idx}")
+                fs = st.checkbox("獲得【安眠藥】", value=curr_f.get("sleeping_pill", False), key=f"fs_{idx}")
             with f2:
-                fk = st.checkbox(
-                    "觸發【殺害】",
-                    value=curr_f.get("kill", False),
-                    key=f"fk_{selected_node}_{idx}",
-                )
-                fg = st.checkbox(
-                    "發現【大門】",
-                    value=curr_f.get("gate", False),
-                    key=f"fg_{selected_node}_{idx}",
-                )
+                fk = st.checkbox("觸發【殺害】", value=curr_f.get("kill", False), key=f"fk_{idx}")
+                fg = st.checkbox("發現【大門】", value=curr_f.get("gate", False), key=f"fg_{idx}")
             with f3:
-                fpo = st.checkbox(
-                    "觸發【報警】",
-                    value=curr_f.get("police", False),
-                    key=f"fpo_{selected_node}_{idx}",
-                )
-                fd = st.checkbox(
-                    "寫過【日記】",
-                    value=curr_f.get("diary", False),
-                    key=f"fd_{selected_node}_{idx}",
-                )
+                fpo = st.checkbox("觸發【報警】", value=curr_f.get("police", False), key=f"fpo_{idx}")
+                fd = st.checkbox("寫過【日記】", value=curr_f.get("diary", False), key=f"fd_{idx}")
+            with f4:
+                fkn = st.checkbox("獲得【刀】", value=curr_f.get("knife", False), key=f"fkn_{idx}")
 
-            # 組合選項物件
             c_obj = {"text": c_txt, "next_node": c_nxt}
+            if is_end:
+                c_obj["is_ending"] = True
+                c_obj["ending_id"] = ending_id
+
+            c_cond_obj = {}
+            if c_day > 0: c_cond_obj["day"] = int(c_day)
+            if c_period_opt != "不限": c_cond_obj["period"] = int(c_period_opt.split(":")[0])
+            
+            min_stats = {}
+            if c_min_love > 0: min_stats["love"] = int(c_min_love)
+            if c_min_sanity > 0: min_stats["sanity"] = int(c_min_sanity)
+            if c_min_madness > 0: min_stats["madness"] = int(c_min_madness)
+            if min_stats: c_cond_obj["min_stats"] = min_stats
+
+            max_stats = {}
+            if c_max_love > 0: max_stats["love"] = int(c_max_love)
+            if c_max_sanity > 0: max_stats["sanity"] = int(c_max_sanity)
+            if c_max_madness > 0: max_stats["madness"] = int(c_max_madness)
+            if max_stats: c_cond_obj["max_stats"] = max_stats
+
+            req_flags = {}
+            if req_knife: req_flags["knife"] = True
+            if req_pill: req_flags["sleeping_pill"] = True
+            if req_kill: req_flags["kill"] = True
+            if req_gate: req_flags["gate"] = True
+            if req_police: req_flags["police"] = True
+            if req_diary: req_flags["diary"] = True
+            if req_flags: c_cond_obj["flags"] = req_flags
+
+            if c_cond_obj: c_obj["conditions"] = c_cond_obj
+
             effects_obj = {}
+            if chg_time > 0: effects_obj["advance_time"] = int(chg_time)
+            if chg_seq != 0: effects_obj["seq_add"] = int(chg_seq)
+            if set_day > 0: effects_obj["set_day"] = int(set_day)
+            if set_period_opt != "不變更": effects_obj["set_period"] = int(set_period_opt.split(":")[0])
+
+            stats_obj = {}
+            if chg_love != 0: stats_obj["love"] = int(chg_love)
+            if chg_sanity != 0: stats_obj["sanity"] = int(chg_sanity)
+            if chg_madness != 0: stats_obj["madness"] = int(chg_madness)
+            if stats_obj: effects_obj["stats"] = stats_obj
+
+            flags_obj = {}
+            if fp: flags_obj["pomegranate"] = True
+            if fs: flags_obj["sleeping_pill"] = True
+            if fk: flags_obj["kill"] = True
+            if fg: flags_obj["gate"] = True
+            if fpo: flags_obj["police"] = True
+            if fd: flags_obj["diary"] = True
+            if fkn: flags_obj["knife"] = True
+            if flags_obj: effects_obj["flags"] = flags_obj
+
+            if effects_obj: c_obj["effects"] = effects_obj
+            choices_list.append(c_obj)
+
+    st.divider()
+
+    # 儲存邏輯
+    if st.button("💾 儲存節點至劇本庫", type="primary"):
+        if not node_id:
+            st.error("請輸入【節點唯一識別碼 (Node ID)】！")
+        else:
+            clean_dialogues = [
+                d for d in dialogues_list if d.get("speaker") or d.get("text")
+            ]
+            node_payload = {
+                "dialogues": clean_dialogues,
+                "choices": choices_list,
+            }
+
+            e_obj = {}
+            if t_seq > 0: e_obj["target_seq"] = int(t_seq)
+            if p_val != "不限": e_obj["period"] = int(p_val.split(":")[0])
+            if t_day > 0: e_obj["day"] = int(t_day)
+            if e_obj: node_payload["entry_conditions"] = e_obj
+
+            st.session_state.story_data[node_id] = node_payload
+            save_story(st.session_state.story_data)
+            st.success(f"🎉 節點 `{node_id}` 儲存成功！")
+
+# ==========================================
+# 功能 2：檢視所有節點
+# ==========================================
+elif menu_choice == "📋 檢視所有節點":
+    st.subheader("📋 現有劇情節點列表")
+    if not st.session_state.story_data:
+        st.info("目前劇本庫沒有任何資料。")
+    else:
+        for nid, ndata in st.session_state.story_data.items():
+            with st.expander(
+                f"📍 節點 ID: **{nid}** (對話: {len(ndata.get('dialogues', []))} 組 /"
+                f" 選項: {len(ndata.get('choices', []))} 個)"
+            ):
+                st.json(ndata)
+
+# ==========================================
+# 功能 3：匯出 JSON
+# ==========================================
+elif menu_choice == "💾 匯出 JSON":
+    st.subheader("💾 JSON 數據全覽")
+    st.json(st.session_state.story_data)
