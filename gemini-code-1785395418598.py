@@ -26,7 +26,7 @@ def save_story(data):
 if "story_data" not in st.session_state:
     st.session_state.story_data = load_story()
 
-# 若故事庫為空，自動初始化一個預設的 'start' 開頭節點
+# 防錯：若故事庫為空，自動初始化預設的 'start' 節點
 if not st.session_state.story_data or "start" not in st.session_state.story_data:
     st.session_state.story_data["start"] = {
         "dialogues": [{"speaker": "旁白", "text": "遊戲開始了..."}],
@@ -59,32 +59,26 @@ with st.sidebar:
 # ==========================================
 if menu_choice == "➕ 新增 / 編輯節點":
     node_keys = list(st.session_state.story_data.keys())
-
-    existing_nodes = ["start"] + [
-        k for k in node_keys if k != "start"
-    ] + ["-- 建立新節點 --"]
+    existing_nodes = ["start"] + [k for k in node_keys if k != "start"] + ["-- 建立新節點 --"]
 
     selected_node = st.selectbox("選擇節點：", existing_nodes, index=0)
 
-    # 追蹤當前選擇的節點變更，防止快取資料衝突
-    if "last_selected_node" not in st.session_state or st.session_state.last_selected_node != selected_node:
-        st.session_state.last_selected_node = selected_node
-
-    init_node_id = selected_node if selected_node != "-- 建立新節點 --" else ""
+    # 取得當前節點資料
     curr = (
         st.session_state.story_data.get(selected_node, {})
         if selected_node != "-- 建立新節點 --"
         else {}
     )
 
+    init_node_id = selected_node if selected_node != "-- 建立新節點 --" else ""
     node_id = st.text_input(
         "1. 節點唯一識別碼 (Node ID)：",
         value=init_node_id,
         placeholder="例如: start, day1_idle 或 search_bed",
-        key=f"node_id_input_{selected_node}"
+        key=f"node_id_{selected_node}"
     )
 
-    # 進入條件 (Node Level)
+    # 進入條件
     with st.expander("🎯 設定自動跳轉進入條件 (entry_conditions)"):
         e_cond = curr.get("entry_conditions", {})
         c1, c2, c3 = st.columns(3)
@@ -103,31 +97,43 @@ if menu_choice == "➕ 新增 / 編輯節點":
             t_day = st.number_input("限定天數 (day)", value=e_cond.get("day", 0), key=f"t_day_{selected_node}")
 
     # ------------------------------------------
-    # 對話清單 (修正元件 Key 值，避免重新載入時資料流失)
+    # 對話清單區塊 (增加防護與自動補底邏輯)
     # ------------------------------------------
     st.subheader("💬 對話列表")
-    init_dialogs = curr.get("dialogues", [{"speaker": "", "text": ""}])
-    num_d = st.number_input("對話組數", min_value=1, value=len(init_dialogs), key=f"num_d_{selected_node}")
+    
+    # 確保抓出的對話至少有一筆，避免空的導致引擎崩潰
+    init_dialogs = curr.get("dialogues", [])
+    if not init_dialogs:
+        init_dialogs = [{"speaker": "旁白", "text": "（請在此輸入對話內容）"}]
+
+    num_d = st.number_input(
+        "對話組數", min_value=1, value=len(init_dialogs), key=f"num_d_{selected_node}"
+    )
+    
     dialogues_list = []
 
     for i in range(int(num_d)):
-        d_curr = (
-            init_dialogs[i]
-            if i < len(init_dialogs)
-            else {"speaker": "", "text": ""}
-        )
-        # 動態專屬 Key（包含 selected_node 避免切換時混淆）
+        # 若該索引超過原有的對話，自動補上一筆預設結構
+        if i < len(init_dialogs):
+            d_curr = init_dialogs[i]
+        else:
+            d_curr = {"speaker": "", "text": ""}
+
         d_key_prefix = f"d_{selected_node}_{i}"
 
         with st.expander(f"💬 對話組 #{i+1}", expanded=True):
             col1, col2 = st.columns([1, 3])
             with col1:
                 spk = st.text_input(
-                    f"發言者 #{i+1}", value=d_curr.get("speaker", ""), key=f"{d_key_prefix}_spk"
+                    f"發言者 #{i+1}", 
+                    value=d_curr.get("speaker", ""), 
+                    key=f"{d_key_prefix}_spk"
                 )
             with col2:
                 txt = st.text_input(
-                    f"內容 #{i+1}", value=d_curr.get("text", ""), key=f"{d_key_prefix}_txt"
+                    f"內容 #{i+1}", 
+                    value=d_curr.get("text", ""), 
+                    key=f"{d_key_prefix}_txt"
                 )
 
             st.write("🔒 **對話觸發條件 (需滿足才顯示)**")
@@ -188,6 +194,7 @@ if menu_choice == "➕ 新增 / 編輯節點":
                     key=f"{d_key_prefix}_xmad",
                 )
 
+            # 組裝對話物件
             d_obj = {"speaker": spk, "text": txt}
             cond_obj = {}
             if d_day > 0:
@@ -217,6 +224,7 @@ if menu_choice == "➕ 新增 / 編輯節點":
 
             if cond_obj:
                 d_obj["conditions"] = cond_obj
+            
             dialogues_list.append(d_obj)
 
     # ------------------------------------------
@@ -556,14 +564,20 @@ if menu_choice == "➕ 新增 / 編輯節點":
 
     st.divider()
 
-    # 儲存邏輯
+    # 儲存邏輯 (過濾並確保有內容)
     if st.button("💾 儲存節點至劇本庫", type="primary"):
         if not node_id:
             st.error("請輸入【節點唯一識別碼 (Node ID)】！")
         else:
+            # 只保留填有文字或發言者的對話
             clean_dialogues = [
                 d for d in dialogues_list if d.get("speaker") or d.get("text")
             ]
+            
+            # 安全防護：如果使用者留空，提供預設值防止 JSON 產生空的對話陣列
+            if not clean_dialogues:
+                clean_dialogues = [{"speaker": "旁白", "text": "..."}]
+
             node_payload = {
                 "dialogues": clean_dialogues,
                 "choices": choices_list,
@@ -581,7 +595,7 @@ if menu_choice == "➕ 新增 / 編輯節點":
 
             st.session_state.story_data[node_id] = node_payload
             save_story(st.session_state.story_data)
-            st.success(f"🎉 節點 `{node_id}` 儲存成功！")
+            st.success(f"🎉 節點 `{node_id}` 儲存成功！已防止空對話錯誤。")
 
 # ==========================================
 # 功能 2：檢視所有節點
