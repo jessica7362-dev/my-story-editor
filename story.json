@@ -1,1 +1,16 @@
-{}
+{
+  "start": {
+    "dialogues": [
+      {
+        "speaker": "",
+        "text": "遊戲開始了..."
+      }
+    ],
+    "choices": [
+      {
+        "text": "繼續往前走",
+        "next_node": "AUTO"
+      }
+    ]
+  }
+}
