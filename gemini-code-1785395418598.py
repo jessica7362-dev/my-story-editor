@@ -47,45 +47,61 @@ def load_story():
 
 
 def save_story(data):
-  """儲存至本地並同步寫回 GitHub 倉庫"""
-  # 1. 寫入本地檔案
-  with open(FILENAME, "w", encoding="utf-8") as f:
-    json.dump(data, f, ensure_ascii=False, indent=2)
+    """儲存至本地並同步寫回 GitHub 倉庫（自動取得最新 SHA 避免 409 衝突）"""
+    # 1. 寫入本地檔案
+    with open(FILENAME, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
 
-  # 2. 自動寫回 GitHub
-  if GITHUB_TOKEN and GITHUB_REPO:
-    url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{GITHUB_FILE_PATH}"
-    headers = {
-        "Authorization": f"token {GITHUB_TOKEN}",
-        "Accept": "application/vnd.github.v3+json",
-        "Content-Type": "application/json",
-    }
-    content_encoded = base64.b64encode(
-        json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
-    ).decode("utf-8")
+    # 2. 自動寫回 GitHub
+    if GITHUB_TOKEN and GITHUB_REPO:
+        url = f"https://api.github.com/repos/{GITHUB_REPO}/contents/{GITHUB_FILE_PATH}"
+        headers = {
+            "Authorization": f"token {GITHUB_TOKEN}",
+            "Accept": "application/vnd.github.v3+json",
+            "Content-Type": "application/json",
+        }
 
-    payload = {
-        "message": "auto-save: Update story.json via Streamlit Editor",
-        "content": content_encoded,
-    }
+        # 【關鍵修正】寫入前先向 GitHub 查詢目前檔案的最新 SHA
+        latest_sha = None
+        try:
+            get_req = urllib.request.Request(url, headers=headers, method="GET")
+            with urllib.request.urlopen(get_req) as get_resp:
+                file_info = json.loads(get_resp.read().decode("utf-8"))
+                latest_sha = file_info.get("sha")
+        except urllib.error.HTTPError as e:
+            if e.code == 404:
+                # 檔案還不存在於 GitHub 上，不需要 sha，直接建立新檔案
+                latest_sha = None
+            else:
+                st.error(f"❌ 查詢 GitHub 最新版本失敗: {e}")
+                return
 
-    if "github_sha" in st.session_state:
-      payload["sha"] = st.session_state["github_sha"]
+        content_encoded = base64.b64encode(
+            json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8")
+        ).decode("utf-8")
 
-    try:
-      req = urllib.request.Request(
-          url,
-          data=json.dumps(payload).encode("utf-8"),
-          headers=headers,
-          method="PUT",
-      )
-      with urllib.request.urlopen(req) as response:
-        res_data = json.loads(response.read().decode("utf-8"))
-        st.session_state["github_sha"] = res_data["content"]["sha"]
-        st.toast("☁️ 已成功即時同步至 GitHub 雲端倉庫！", icon="✅")
-    except Exception as e:
-      st.error(f"❌ 同步至 GitHub 失敗: {e}")
+        payload = {
+            "message": "auto-save: Update story.json via Streamlit Editor",
+            "content": content_encoded,
+        }
 
+        # 若檔案已存在，帶入剛抓到的最新 SHA
+        if latest_sha:
+            payload["sha"] = latest_sha
+
+        try:
+            req = urllib.request.Request(
+                url,
+                data=json.dumps(payload).encode("utf-8"),
+                headers=headers,
+                method="PUT",
+            )
+            with urllib.request.urlopen(req) as response:
+                res_data = json.loads(response.read().decode("utf-8"))
+                st.session_state["github_sha"] = res_data["content"]["sha"]
+                st.toast("☁️ 已成功即時同步至 GitHub 雲端倉庫！", icon="✅")
+        except urllib.error.HTTPError as e:
+            st.error(f"❌ 同步至 GitHub 失敗: {e}")
 
 # 初始化載入
 if "story_data" not in st.session_state:
